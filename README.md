@@ -2,6 +2,12 @@
 
 A **userscript** for x.com. It expands long posts with X's own "Show more", replaces t.co links with their real destination, and trims the timeline. No network requests of its own, no private API, no data collection.
 
+## Demo
+
+![Before/after: a truncated t.co link replaced by its real destination](docs/script-demo.jpg)
+
+*Before: the label is truncated and the link goes through t.co. After: the real URL is shown.*
+
 ## What it does
 
 - **Long posts, expanded in place** — clicks X's "Show more"; X renders the full text itself, so translations stay translations. No request, nothing rewritten.
