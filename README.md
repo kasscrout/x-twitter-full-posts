@@ -32,6 +32,7 @@ Tested with [Violentmonkey](https://violentmonkey.github.io/) 2.50 on Chromium b
 | `X-Twitter-Full-Posts-Real-Links.description.md` | Listing text for the Greasy Fork page |
 | `LICENSE` | MIT license |
 | `THIRD-PARTY-NOTICES.md` | MIT notices for the adapted parts |
+| `docs/script-demo.jpg` | Source of the demo image (the README embeds GitHub's hosted copy) |
 
 ## Release process
 
