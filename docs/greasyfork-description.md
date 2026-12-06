@@ -10,6 +10,8 @@ This script takes all three back — no network requests, no private API, no que
 
 **Every feature toggles from the script menu.**
 
+![Before: the post is cut off and the link is an opaque t.co. After: the full post and the real destination.](https://raw.githubusercontent.com/kasscrout/x-twitter-full-posts/main/docs/script-demo.jpg)
+
 **Nothing leaves your browser.** No account, no analytics, no external code.
 
 Tested on Violentmonkey 2.50 (Brave, Chrome, Edge). X changes its DOM often: expect an update now and then. MIT; parts adapted from Oppai1442 and Hzbrrbmin, both MIT.
