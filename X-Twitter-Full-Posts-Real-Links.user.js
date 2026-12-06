@@ -1,0 +1,710 @@
+// ==UserScript==
+// @name         X/Twitter - Full Posts and Real Links
+// @name:en      X/Twitter - Full Posts and Real Links
+// @namespace    https://greasyfork.org/users/69580
+// @version      1.0.0
+// @lastUpdate   2026-12-06T20:24:56+01:00
+// @description  X/Twitter: full posts, real URLs, lighter timeline.
+// @description  1. Long posts: clicks "Show more"; X renders the full text, no request, translations preserved.
+// @description  2. Real URLs: t.co links resolved via the anchor title or React data, no request.
+// @description  3. Lighter timeline: reduced CSS, ads hidden, metric blocking (never GraphQL), fewer media loads.
+// @description  4. Settings: one ViolentMonkey menu entry per feature, plus debug.
+// @description  Credits: "X.com Heavy JS Optimizer+" 1.3.9 (Oppai1442), "X/Twitter Clean-up & Wide Layout Display" 14.8 (Hzbrrbmin). MIT.
+// @author       kasscrout
+// @match        https://x.com/*
+// @icon         data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M12 16h11l9 13 9-13h11L40 35l13 13H42l-9-12-9 12H12l13-13z' fill='%23fff'/%3E%3C/svg%3E
+// @license      MIT
+// @grant        GM_registerMenuCommand
+// @run-at       document-start
+// ==/UserScript==
+
+// ---------------------------------------------------------------------------
+// Third-party notices
+//
+// This script contains code adapted from the following MIT-licensed projects.
+// The MIT permission notice below applies to each of them.
+//
+// 1) "X.com Heavy JS Optimizer+" 1.3.9
+//    https://greasyfork.org/scripts/553367
+//    Copyright (c) Oppai1442
+//
+// 2) "X/Twitter Clean-up & Wide Layout Display" 14.8
+//    https://greasyfork.org/scripts/545419
+//    Copyright (c) Hzbrrbmin and contributors
+//
+// MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+//
+// This script itself is Copyright (c) 2026 kasscrout and released under MIT.
+// ---------------------------------------------------------------------------
+
+
+(function () {
+    'use strict';
+
+    // Debug switch. The injected page script keeps its own copy of this flag.
+    const DEBUG = (function () {
+        try { return localStorage.getItem('__xnopt_debug') === '1'; } catch (e) { return false; }
+    })();
+
+    try {
+        if (DEBUG) console.log('X/Twitter fixes is running');
+
+        const patch = function () {
+            try { document.documentElement.setAttribute('data-xnopt-alive', '1'); } catch (e) {}
+            const DEBUG = (function () {
+                try { return localStorage.getItem('__xnopt_debug') === '1'; } catch (e) { return false; }
+            })();
+
+            // Feature flags: a storage failure must not silently change the feature set.
+            const on = function (k) {
+                try { return localStorage.getItem(k) !== '0'; } catch (e) { return true; }
+            };
+
+            // Report a non-fatal failure. The timeline must keep working.
+            function error(str) {
+                try { console.error('[xnopt]', str); } catch (e) { /* no-op */ }
+            }
+
+        //==================================================================
+        // OPTIMISATIONS - reduced CSS, metric blocking, media handling.
+        // Adapted from "X.com Heavy JS Optimizer+" 1.3.9 by Oppai1442 (MIT),
+        // rewritten for the current X markup.
+        // Kept: reduced CSS, metric blocking, video and image handling.
+        // Deliberately excluded (friction measured on 2026-11-30):
+        //   - fixed-height DOM clipping (holes in the timeline and in reply threads)
+        //   - global setTimeout/setInterval clamp and requestAnimationFrame cap
+        //   - forced passive listeners (preventDefault remains required)
+        //   - removal of the React DevTools hook and of preload/prefetch
+        //   - CSS un-blurring of sensitive media
+        //==================================================================
+        const OPT = {
+            css:     on('__xnopt_css'),
+            metrics: on('__xnopt_metrics'),
+            media:   on('__xnopt_media'),
+        };
+
+        if (OPT.css) {
+            try {
+                const st = document.createElement('style');
+                st.id = '__xnopt_css';
+                st.textContent = [
+                    'html, body { scroll-behavior: auto !important; }',
+                    // No global backdrop-filter neutralisation: a `*` selector forces a style
+                    // recalculation over the whole DOM on every X mutation and can leave
+                    // unpainted bands (artifact reported in 2026-12). The few blurred X
+                    // buttons do not justify that cost.
+                    'video { transform: none !important; background-color: black !important; }',
+                    // Hide promoted tweets in timelines, but never on a status page:
+                    // a direct /status/ URL must stay readable.
+                    '.xnopt-no-ads [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]) { display: none !important; }'
+                ].join('\n');
+                (document.head || document.documentElement).appendChild(st);
+                // X is a SPA: keep the ad-hiding class in sync with the route.
+                const syncAds = function () {
+                    try {
+                        const onStatus = /^\/[^\/]+\/status\//.test(location.pathname);
+                        document.documentElement.classList.toggle('xnopt-no-ads', !onStatus);
+                    } catch (e) { error(e); }
+                };
+                syncAds();
+                setInterval(syncAds, 1000);
+            } catch (e) { error(e); }
+        }
+
+        if (OPT.metrics) {
+            // Safety guard: a GraphQL operation is never blocked (the whole timeline depends on it).
+            // Metric endpoints only: X's own API paths, never a CDN file or a page URL.
+            const METRIC_RE = /(?:^|[\/_.-])(client_event|scribe|ad_event|impression|engagement|metrics)(?:[\/_.-]|$)/i;
+            const isMetricUrl = function (input) {
+                let u = '';
+                try { u = (typeof input === 'string') ? input : ((input && input.url) || ''); } catch (e) { return false; }
+                if (!u) return false;
+                let parsed;
+                try { parsed = new URL(u, location.href); } catch (e) { return false; }
+                if (!/(^|\.)(x|twitter)\.com$/i.test(parsed.hostname)) return false;
+                if (parsed.pathname.indexOf('/i/api/graphql/') !== -1) return false;
+                if (parsed.pathname.indexOf('/i/api/') !== 0) return false;
+                return METRIC_RE.test(parsed.pathname);
+            };
+
+            try {
+                const origFetch = window.fetch;
+                if (origFetch) {
+                    window.fetch = function (input, init) {
+                        if (isMetricUrl(input)) {
+                            if (DEBUG) console.log('[xnopt] fetch blocked', (typeof input === 'string') ? input : input && input.url);
+                            return Promise.resolve(new Response(null, { status: 204 }));
+                        }
+                        return origFetch.apply(this, arguments);
+                    };
+                }
+            } catch (e) { error(e); }
+
+            try {
+                const XHR = window.XMLHttpRequest;
+                const origOpen = XHR.prototype.open;
+                const origSend = XHR.prototype.send;
+                XHR.prototype.open = function (method, url) {
+                    try { this.__xnopt_metric = isMetricUrl(String(url || '')); } catch (e) { this.__xnopt_metric = false; }
+                    return origOpen.apply(this, arguments);
+                };
+                XHR.prototype.send = function () {
+                    if (this.__xnopt_metric) {
+                        if (DEBUG) console.log('[xnopt] xhr blocked');
+                        try { this.abort(); } catch (e) {}
+                        try {
+                            Object.defineProperty(this, 'readyState', { value: 4, configurable: true });
+                            Object.defineProperty(this, 'status', { value: 204, configurable: true });
+                        } catch (e) {}
+                        return;
+                    }
+                    return origSend.apply(this, arguments);
+                };
+            } catch (e) { error(e); }
+
+            try {
+                const origBeacon = navigator.sendBeacon;
+                if (origBeacon) {
+                    navigator.sendBeacon = function (url, data) {
+                        if (isMetricUrl(String(url || ''))) return true;
+                        return origBeacon.apply(navigator, arguments);
+                    };
+                }
+            } catch (e) { error(e); }
+        }
+
+        if (OPT.media) {
+            let activeVideo = null;
+            let io = null;
+
+            const tuneVideo = function (v) {
+                if (!v || v.__xnopt_video) return;
+                v.__xnopt_video = true;
+                try { v.preload = 'metadata'; } catch (e) {}
+                v.addEventListener('play', function () {
+                    if (activeVideo && activeVideo !== v) { try { activeVideo.pause(); } catch (e) {} }
+                    activeVideo = v;
+                }, { passive: true });
+                if (io) { try { io.observe(v); } catch (e) {} }
+            };
+
+            const tuneImg = function (img) {
+                if (!img || img.__xnopt_img) return;
+                img.__xnopt_img = true;
+                try { if (!img.complete) { img.loading = 'lazy'; img.decoding = 'async'; } } catch (e) {}
+            };
+
+            const scanMedia = function (root) {
+                if (!root || typeof root.querySelectorAll !== 'function') return;
+                root.querySelectorAll('video').forEach(tuneVideo);
+                root.querySelectorAll('img').forEach(tuneImg);
+            };
+
+            try {
+                io = new IntersectionObserver(function (entries) {
+                    for (const e of entries) {
+                        if (!e.isIntersecting && e.target.tagName === 'VIDEO') { try { e.target.pause(); } catch (err) {} }
+                    }
+                }, { threshold: 0.01 });
+                scanMedia(document);
+            } catch (e) { error(e); }
+
+            try {
+                let buf = [], scheduled = false;
+                const mo = new MutationObserver(function (muts) {
+                    buf.push.apply(buf, muts);
+                    if (scheduled) return;
+                    scheduled = true;
+                    requestAnimationFrame(function () {
+                        scheduled = false;
+                        const batch = buf.splice(0);
+                        for (const m of batch) {
+                            for (const n of m.addedNodes) {
+                                if (n && n.nodeType === 1) {
+                                    if (n.tagName === 'VIDEO') tuneVideo(n);
+                                    else if (n.tagName === 'IMG') tuneImg(n);
+                                    else scanMedia(n);
+                                }
+                            }
+                            for (const n of m.removedNodes) {
+                                if (!n || n.nodeType !== 1) continue;
+                                if (n.tagName === 'VIDEO') {
+                                    try { if (io) io.unobserve(n); } catch (e) {}
+                                    if (activeVideo === n) activeVideo = null;
+                                } else if (n.querySelectorAll) {
+                                    n.querySelectorAll('video').forEach(function (v) {
+                                        try { if (io) io.unobserve(v); } catch (e) {}
+                                        if (activeVideo === v) activeVideo = null;
+                                    });
+                                }
+                            }
+                        }
+                    });
+                });
+                mo.observe(document.documentElement, { childList: true, subtree: true });
+            } catch (e) { error(e); }
+
+            document.addEventListener('visibilitychange', function () {
+                if (document.hidden) document.querySelectorAll('video').forEach(function (v) { try { v.pause(); } catch (e) {} });
+            }, { passive: true });
+        }
+
+        //==================================================================
+        // LONG TWEET EXPANSION
+        // The server-rendered page is no longer usable: X answers fetches with a
+        // JavaScript-disabled placeholder. Clicking the "Show more" button makes X
+        // render the complete text itself, with no request from this script and no
+        // rewriting of the node, so a displayed translation stays intact.
+        // Click rate is capped and every button is clicked at most once.
+        // Approach adapted from "X/Twitter Clean-up & Wide Layout Display" 14.8 by
+        // Hzbrrbmin (MIT).
+        //==================================================================
+        try {
+            const UNFOLD = on('__xnopt_unfold');
+            if (UNFOLD) {
+                // The test id is language-independent; the label fallback is only
+                // used if X drops it (English UI).
+                const MORELINK = 'article [data-testid="tweet-text-show-more-link"]';
+                const LABELS = ['Show more'];
+                const clicked = new WeakSet();
+                const MAX = 30;      // click cap per SPA page
+                const GAP = 700;     // ms between two clicks
+                let count = 0;
+                let timer = null;
+                let path = location.pathname;
+
+                const expand = function () {
+                    if (count >= MAX) return false;
+                    // 1. Stable test id, independent of the UI language.
+                    const byId = document.querySelector(MORELINK);
+                    if (byId && !clicked.has(byId)) {
+                        clicked.add(byId);
+                        try { byId.click(); } catch (e) { error(e); }
+                        count++;
+                        if (DEBUG) console.log('[xnopt] expand click ' + count + '/' + MAX + ' (testid)');
+                        return true;
+                    }
+                    // 2. Fallback: English label if the test id is absent.
+                    const articles = document.querySelectorAll('article');
+                    for (let i = 0; i < articles.length; i++) {
+                        const btns = articles[i].querySelectorAll('button');
+                        for (let b = 0; b < btns.length; b++) {
+                            const btn = btns[b];
+                            if (clicked.has(btn)) continue;
+                            if (LABELS.indexOf((btn.innerText || '').trim()) < 0) continue;
+                            if (btn.closest('a')) continue;
+                            clicked.add(btn);
+                            try { btn.click(); } catch (e) { error(e); }
+                            count++;
+                            if (DEBUG) console.log('[xnopt] expand click ' + count + '/' + MAX);
+                            return true;   // one click per pass, the next one is scheduled
+                        }
+                    }
+                    return false;
+                };
+
+                let idle = 0;
+                const schedule = function (delay) {
+                    // X is a SPA: a new path means a new page, so the cap starts over.
+                    if (location.pathname !== path) { path = location.pathname; count = 0; idle = 0; }
+                    if (timer || count >= MAX) return;
+                    timer = setTimeout(function () {
+                        timer = null;
+                        if (expand()) { idle = 0; schedule(GAP); }
+                        else if (++idle < 3) schedule(GAP);
+                    }, delay || GAP);
+                };
+
+                schedule(900);
+                document.addEventListener('DOMContentLoaded', function () { schedule(900); });
+                window.addEventListener('load', function () { schedule(900); });
+                try {
+                    new MutationObserver(function () { schedule(GAP); }).observe(document.documentElement, { childList: true, subtree: true });
+                } catch (e) { error(e); }
+            }
+        } catch (e) { error(e); }
+
+        //==================================================================
+        // REAL URLS WITHOUT t.co REDIRECTION
+        // The GraphQL hook that rewrote entities.urls[].url is gone since
+        // 2026-12: timeline links point back to https://t.co/xxx.
+        // Three sources, no request to t.co:
+        //   1. the title attribute of the anchor (link cards);
+        //   2. the React props of the tweet, where X keeps the pair
+        //      {url: https://t.co/xxx, expanded_url: https://...}. This covers links
+        //      written inside the tweet text, whose anchor has no title;
+        //   3. the SSR page of the tweet, or of the profile for the bio, which
+        //      carries entities.urls[].expanded_url. Kept as a fallback: since
+        //      2026-12 X often answers with a JavaScript-disabled placeholder.
+        //==================================================================
+        try {
+            const UNSHORTEN = on('__xnopt_unshorten');
+            if (UNSHORTEN) {
+                const SEL = 'a[href^="https://t.co/"], a[href^="http://t.co/"]';
+                const dest = function (a) {
+                    const t = (a.getAttribute('title') || '').trim();
+                    if (!/^https?:\/\//.test(t)) return null;
+                    if (/^https?:\/\/t\.co\//.test(t)) return null;
+                    return t;
+                };
+
+                // ---- destinations read from the page's own React tree -----------
+                // X stores the resolved URL next to the short one in the tweet data,
+                // as {url: "https://t.co/xxx", expanded_url: "https://..."}. Those
+                // pairs live in the props of the components that render the tweet,
+                // not on the anchor, so they are harvested from the React fiber
+                // subtree of the article (or of the page for a bio link). Nothing is
+                // requested: since 2026-12 X answers a fetch of /<user>/status/<id>
+                // with a 319 KB "JavaScript n'est pas disponible." placeholder, so
+                // the former server-rendered-page fallback could never resolve a link.
+                const urlCache = new Map();     // absolute t.co url -> destination
+
+                const collectPairs = function (obj, depth, seen) {
+                    if (!obj || typeof obj !== 'object' || depth > 12 || seen.has(obj)) return;
+                    seen.add(obj);
+                    const u = obj.url;
+                    const ex = obj.expanded_url || obj.expandedUrl;
+                    if (typeof u === 'string' && /t\.co\//.test(u) && typeof ex === 'string' && /^https?:\/\//.test(ex)) {
+                        if (!urlCache.has(u)) urlCache.set(u, ex);
+                    }
+                    const keys = Object.keys(obj);
+                    for (let i = 0; i < keys.length && i < 120; i++) {
+                        const k = keys[i];
+                        if (k === 'return' || k === 'child' || k === 'sibling') continue;
+                        let v;
+                        try { v = obj[k]; } catch (e) { continue; }
+                        if (v && typeof v === 'object') collectPairs(v, depth + 1, seen);
+                    }
+                };
+
+                // React keeps a fiber node on every host element it rendered.
+                const fiberOf = function (el) {
+                    if (!el) return null;
+                    const keys = Object.keys(el);
+                    for (let i = 0; i < keys.length; i++) {
+                        if (keys[i].indexOf('__reactFiber') === 0 || keys[i].indexOf('__reactContainer') === 0) {
+                            try { return el[keys[i]]; } catch (e) { return null; }
+                        }
+                    }
+                    return null;
+                };
+
+                // React mounts the root on #react-root via __reactContainer$; body and
+                // html carry no fiber key. Walk down to the first element that has one.
+                const fiberOfAny = function (el) {
+                    const f = fiberOf(el);
+                    if (f) return f;
+                    if (!el || !el.children) return null;
+                    for (let i = 0; i < el.children.length; i++) {
+                        const cf = fiberOfAny(el.children[i]);
+                        if (cf) return cf;
+                    }
+                    return null;
+                };
+
+                // Walk a fiber subtree and harvest every t.co -> destination pair.
+                const harvest = function (rootFiber, budget) {
+                    if (!rootFiber) return;
+                    const seen = new WeakSet();
+                    const stack = [rootFiber.child];
+                    let n = 0;
+                    while (stack.length && n < budget) {
+                        const f = stack.pop();
+                        if (!f || seen.has(f)) continue;
+                        seen.add(f);
+                        n++;
+                        if (f.memoizedProps) {
+                            try { collectPairs(f.memoizedProps, 0, new WeakSet()); } catch (e) { /* getter that throws */ }
+                        }
+                        if (f.child) stack.push(f.child);
+                        if (f.sibling) stack.push(f.sibling);
+                    }
+                    if (DEBUG) console.log('[xnopt] pairs harvested: ' + urlCache.size + ' (nodes ' + n + ')');
+                };
+
+                const harvestState = new WeakMap();
+                const harvestArticle = function (art) {
+                    if (!art) return;
+                    const now = Date.now();
+                    const st = harvestState.get(art) || { tries: 0, t: 0 };
+                    // Cards and expanded text can hydrate late: retry once per second
+                    // for up to 20 s instead of giving up after three passes.
+                    if (st.tries >= 20 || now - st.t < 1000) return;
+                    st.tries++;
+                    st.t = now;
+                    harvestState.set(art, st);
+                    harvest(fiberOf(art), 4000);
+                };
+                const pageState = new Map();     // href -> { tries, t, done }
+                let harvestPath = location.pathname;
+                const harvestPage = function (href) {
+                    if (!href || document.readyState !== 'complete') return;
+                    if (location.pathname !== harvestPath) {
+                        harvestPath = location.pathname;
+                        pageState.clear();
+                    }
+                    const now = Date.now();
+                    const st = pageState.get(href) || { tries: 0, t: 0, done: false };
+                    if (st.done) return;
+                    if (st.tries >= 3) {
+                        if (now - st.t < 60000) return;
+                        st.tries = 0;
+                    }
+                    st.tries++;
+                    st.t = now;
+                    pageState.set(href, st);
+                    // Bio/sidebar links sit outside any article: walk the body, then the
+                    // document root if the link is still unknown (the first scan can run
+                    // before React hydration). The fiber lives on #react-root, not body.
+                    const bodyFiber = fiberOfAny(document.body);
+                    if (bodyFiber) harvest(bodyFiber, 60000);
+                    if (!urlCache.has(href)) {
+                        const docFiber = fiberOfAny(document.documentElement);
+                        if (docFiber && docFiber !== bodyFiber) harvest(docFiber, 60000);
+                    }
+                    if (urlCache.has(href)) st.done = true;
+                };
+
+                // X truncates the visible label of a link written in the tweet text
+                // ("diegomarcos.com/vibecodevember..."). Since the real URL is known, the
+                // full label is displayed instead. Only the label changes; the href is
+                // already corrected and any React re-render is caught by the next scan.
+                const showFull = function (a, url) {
+                    // tweetText is the usual host; div[dir="auto"][lang] is the fallback
+                    // when X renames the test id (seen in 2026-12).
+                    const host = a.closest ? a.closest('[data-testid="tweetText"], div[dir="auto"][lang]') : null;
+                    if (!host) return;
+                    const label = url.replace(/^https?:\/\/(?:www\.)?/i, '');
+                    if (!label) return;
+                    const shown = (a.innerText || '').replace(/\s+/g, '');
+                    if (shown === label) return;
+                    // Only widen a label that was actually shortened.
+                    if (shown.indexOf('\u2026') < 0 && shown.length >= label.length) return;
+                    a.style.setProperty('word-break', 'break-all');
+                    const curTitle = a.getAttribute('title') || '';
+                    if (!curTitle || /^https?:\/\/t\.co\//i.test(curTitle)) a.setAttribute('title', url);
+                    // Never replace the content of an anchor that wraps a card image
+                    // or another non-text element. X wraps ordinary link labels in
+                    // plain <span>s (including the ellipsis), which are safe to replace.
+                    if (a.children.length === 0) {
+                        a.textContent = label;
+                    } else {
+                        let textOnly = true;
+                        for (let i = 0; i < a.children.length; i++) {
+                            if (a.children[i].tagName !== 'SPAN') { textOnly = false; break; }
+                        }
+                        if (textOnly) a.textContent = label;
+                    }
+                };
+
+                // X's SSR title and Open Graph tags keep the t.co URL even after the
+                // visible anchor is fixed. Replace every known t.co there too.
+                const fixMeta = function () {
+                    const swap = function (s) {
+                        if (!s || s.indexOf('t.co/') < 0) return s;
+                        return s.replace(/https?:\/\/t\.co\/[A-Za-z0-9]+/g, function (m) { return urlCache.get(m) || m; });
+                    };
+                    try {
+                        if (document.title) document.title = swap(document.title);
+                        const nodes = document.querySelectorAll('meta[property="og:title"], meta[name="twitter:title"], meta[property="og:description"], meta[name="description"], link[rel="alternate"][title]');
+                        for (let i = 0; i < nodes.length; i++) {
+                            const el = nodes[i];
+                            if (el.tagName === 'META') {
+                                const v = el.getAttribute('content');
+                                if (v) { const s = swap(v); if (s !== v) el.setAttribute('content', s); }
+                            } else {
+                                const v = el.getAttribute('title');
+                                if (v) { const s = swap(v); if (s !== v) el.setAttribute('title', s); }
+                            }
+                        }
+                    } catch (e) { error(e); }
+                };
+
+                const fix = function (a, url) {
+                    if (!url || a.__xnoptUrl === url) return false;
+                    const old = a.getAttribute('href') || '';
+                    if (/^https?:\/\/t\.co\//i.test(old)) urlCache.set(old, url);
+                    a.__xnoptUrl = url;
+                    a.setAttribute('href', url);
+                    const curTitle = a.getAttribute('title') || '';
+                    if (!curTitle || /^https?:\/\/t\.co\//i.test(curTitle)) a.setAttribute('title', url);
+                    showFull(a, url);
+                    fixMeta();
+                    if (DEBUG) console.log('[xnopt] real url: ' + url);
+                    return true;
+                };
+
+                // Destination of one anchor: title attribute, then the harvested pairs
+                // (harvesting the article, or the page for bio and sidebar links).
+                const resolve = function (a) {
+                    const t = dest(a);
+                    if (t) return t;
+                    const href = a.getAttribute('href');
+                    let known = urlCache.get(href);
+                    if (known) return known;
+                    const art = a.closest ? a.closest('article') : null;
+                    if (art) harvestArticle(art); else harvestPage(href);
+                    known = urlCache.get(href);
+                    if (known) return known;
+                    if (DEBUG && !a.__xnoptMiss) { a.__xnoptMiss = true; console.log('[xnopt] unresolved link ' + href); }
+                    return null;
+                };
+
+                const scan = function (root) {
+                    const list = (root || document).querySelectorAll(SEL);
+                    for (let i = 0; i < list.length; i++) {
+                        const a = list[i];
+                        if (a.__xnoptUrl) { showFull(a, a.__xnoptUrl); continue; }
+                        const t = resolve(a);
+                        if (t) fix(a, t);
+                    }
+                    fixMeta();
+                };
+                const schedule = (function () {
+                    let timer = null;
+                    return function (delay) {
+                        if (timer) return;
+                        timer = setTimeout(function () { timer = null; scan(); }, delay || 500);
+                    };
+                })();
+
+                // Safety net: if React restored the t.co href between two scans, the click
+                // goes straight to the real destination.
+                document.addEventListener('click', function (ev) {
+                    if (ev.defaultPrevented || ev.button !== 0) return;
+                    const a = ev.target && ev.target.closest ? ev.target.closest(SEL) : null;
+                    if (!a) return;
+                    const t = dest(a) || a.__xnoptUrl;
+                    if (!t) return;
+                    // The href is normally already correct: let the browser handle the
+                    // click (modifiers, middle-click, context menu). Intercept only when
+                    // React has restored a t.co href between two scans.
+                    if (a.getAttribute('href') === t) return;
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    window.open(t, '_blank', 'noopener');
+                }, true);
+
+                scan();
+                document.addEventListener('DOMContentLoaded', function () { schedule(300); });
+                window.addEventListener('load', function () { schedule(300); });
+                window.addEventListener('scroll', function () { schedule(700); }, { passive: true });
+                try {
+                    let buf = [], scheduled = false;
+                    const drain = function () {
+                        scheduled = false;
+                        const batch = buf.splice(0, 200);
+                        for (let i = 0; i < batch.length; i++) {
+                            const n = batch[i];
+                            if (n.matches && n.matches(SEL)) {
+                                const t = resolve(n);
+                                if (t) fix(n, t);
+                            }
+                            if (n.querySelectorAll) scan(n);
+                        }
+                        if (buf.length) {
+                            scheduled = true;
+                            requestAnimationFrame(drain);
+                        } else {
+                            schedule(500);
+                        }
+                    };
+                    new MutationObserver(function (recs) {
+                        for (let i = 0; i < recs.length; i++) {
+                            const added = recs[i].addedNodes;
+                            for (let j = 0; j < added.length; j++) {
+                                const n = added[j];
+                                if (n && n.nodeType === 1) buf.push(n);
+                            }
+                        }
+                        if (scheduled) return;
+                        scheduled = true;
+                        requestAnimationFrame(drain);
+                    }).observe(document.documentElement, { childList: true, subtree: true });
+                } catch (e) { error(e); }
+            }
+        } catch (e) { error(e); }
+
+    };
+
+
+
+// ---- ViolentMonkey menu: optimisation toggles (values stored per origin) ----
+try {
+    if (typeof GM_registerMenuCommand === 'function') {
+        const on = function (k) { try { return localStorage.getItem(k) !== '0'; } catch (e) { return true; } };
+        const debugOn = function () { try { return localStorage.getItem('__xnopt_debug') === '1'; } catch (e) { return false; } };
+        const toggle = function (k) {
+            try { localStorage.setItem(k, on(k) ? '0' : '1'); } catch (e) { return; }
+            location.reload();
+        };
+        GM_registerMenuCommand('Reduced CSS: ' + (on('__xnopt_css') ? 'ON' : 'OFF'), function () { toggle('__xnopt_css'); });
+        GM_registerMenuCommand('Metric blocking: ' + (on('__xnopt_metrics') ? 'ON' : 'OFF'), function () { toggle('__xnopt_metrics'); });
+        GM_registerMenuCommand('Videos/images: ' + (on('__xnopt_media') ? 'ON' : 'OFF'), function () { toggle('__xnopt_media'); });
+        GM_registerMenuCommand('Long tweet expansion: ' + (on('__xnopt_unfold') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unfold'); });
+        GM_registerMenuCommand('Real URLs (no t.co): ' + (on('__xnopt_unshorten') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unshorten'); });
+        GM_registerMenuCommand('Debug log: ' + (debugOn() ? 'ON' : 'OFF'), function () {
+            try { localStorage.setItem('__xnopt_debug', debugOn() ? '0' : '1'); } catch (e) { return; }
+            location.reload();
+        });
+    }
+} catch (e) { console.error(e); }
+
+(async () => {
+    try {
+        // Wait for X's CSP nonce, but never forever: if it never shows up, inject
+        // without one (the browser may block it, but the script must not hang).
+        const findNonceScript = () => document.querySelector('script[nonce]');
+        let existingScript = findNonceScript();
+        if (!existingScript) {
+            if (DEBUG) console.log('No script[nonce] found, waiting up to 5 s...');
+            const deadline = Date.now() + 5000;
+            while (!existingScript && Date.now() < deadline) {
+                await new Promise(r => setTimeout(r, 25));
+                existingScript = findNonceScript();
+            }
+        }
+
+        const script = document.createElement('script');
+        if (existingScript && existingScript.nonce) script.setAttribute('nonce', existingScript.nonce);
+        script.textContent = `(${patch.toString()})()`;
+        // Must be appended to <html> (documentElement) since <head>/<body> don't exist yet at document-start
+        (document.documentElement || document.head || document).prepend(script);
+        script.remove();
+        setTimeout(function () {
+            try {
+                if (!document.documentElement.hasAttribute('data-xnopt-alive')) {
+                    console.warn('[xnopt] page injection blocked (CSP)');
+                }
+            } catch (e) {}
+        }, 1000);
+        if (DEBUG) console.log('Script inserted');
+    } catch (e) {
+        if (DEBUG) console.error(e);
+    }
+})();
+
+} catch (e) {
+    if (DEBUG) console.error(e);
+}
+
+
+})();

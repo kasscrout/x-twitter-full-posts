@@ -1,0 +1,40 @@
+# X/Twitter - Full Posts and Real Links
+
+A userscript for x.com. It expands long posts with X's own "Show more", replaces t.co links with their real destination, and trims the timeline. No network requests of its own, no private API, no data collection.
+
+## What it does
+
+- **Long posts, expanded in place** — clicks X's "Show more"; X renders the full text itself, so translations stay translations. No request, nothing rewritten.
+- **Real URLs instead of t.co** — the destination is read from the link's `title` or from the page's React data, then written back into the link. Covers post text, link cards, profile bios and the tab title.
+- **Lighter timeline** — reduced CSS, promoted posts hidden, X's metric endpoints blocked (GraphQL never touched), one video playing at a time, images loaded on demand.
+- **Per-feature menu** — every module can be switched off from the userscript menu.
+
+## Install
+
+- Greasy Fork: link once published.
+- Manual: install Violentmonkey or Tampermonkey, then open `X-Twitter-Full-Posts-Real-Links.user.js`.
+
+## Compatibility
+
+Tested with Violentmonkey 2.50 on Chromium browsers (Brave, Chrome, Edge). X ships A/B variants and changes its DOM regularly: expect occasional updates.
+
+## Repository layout
+
+| File | Purpose |
+|---|---|
+| `X-Twitter-Full-Posts-Real-Links.user.js` | The script; source of truth |
+| `X-Twitter-Full-Posts-Real-Links.description.md` | Listing text for the Greasy Fork page |
+| `LICENSE` | MIT license |
+| `THIRD-PARTY-NOTICES.md` | MIT notices for the adapted parts |
+
+## Release process
+
+1. Bump `@version` and `@lastUpdate` in the script.
+2. Commit, tag `vX.Y.Z`, publish a GitHub release.
+3. If Greasy Fork sync is enabled, GF reads the raw file on the release event and updates the published script.
+
+Greasy Fork sync requires a public raw URL; a private repository cannot be read by GF.
+
+## License
+
+MIT. Parts adapted from "X.com Heavy JS Optimizer+" by Oppai1442 and "X/Twitter Clean-up & Wide Layout Display" by Hzbrrbmin, both MIT-licensed. See `THIRD-PARTY-NOTICES.md`.
