@@ -12,7 +12,7 @@ A **userscript** for x.com. It expands long posts with X's own "Show more", repl
 ## Install
 
 - Greasy Fork: link once published.
-- Manual: install [Violentmonkey](https://violentmonkey.github.io/) or Tampermonkey, then open `X-Twitter-Full-Posts-Real-Links.user.js`.
+- Manual: install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/), then open `X-Twitter-Full-Posts-Real-Links.user.js`.
 
 ## Compatibility
 
@@ -37,4 +37,4 @@ Greasy Fork sync requires a public raw URL; a private repository cannot be read 
 
 ## License
 
-MIT. Parts adapted from "X.com Heavy JS Optimizer+" by Oppai1442 and "X/Twitter Clean-up & Wide Layout Display" by Hzbrrbmin, both MIT-licensed. See `THIRD-PARTY-NOTICES.md`.
+MIT. Parts adapted from ["X.com Heavy JS Optimizer+"](https://greasyfork.org/scripts/553367-x-com-heavy-js-optimizer) by Oppai1442 and ["X/Twitter Clean-up & Wide Layout Display"](https://greasyfork.org/scripts/545419-x-twitter-clean-up-wide-layout-display) by Hzbrrbmin, both MIT-licensed. See `THIRD-PARTY-NOTICES.md`.
