@@ -4,7 +4,7 @@ A **userscript** for x.com. It expands long posts with X's own "Show more", repl
 
 ## Demo
 
-<a href="https://github.com/kasscrout/x-twitter-full-posts/raw/main/docs/script-demo.jpg" target="_blank" rel="noopener"><img src="docs/script-demo.jpg" alt="Before/after: a truncated t.co link replaced by its real destination"></a>
+![Before/after: a truncated t.co link replaced by its real destination](https://github.com/user-attachments/assets/2dc2648e-8dea-4bb9-bbcc-5fecf2dd0c8e)
 
 *Before: the label is truncated and the link goes through t.co. After: the real URL is shown.*
 
