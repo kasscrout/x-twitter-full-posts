@@ -2,8 +2,8 @@
 // @name         X/Twitter - Full Posts and Real Links
 // @name:en      X/Twitter - Full Posts and Real Links
 // @namespace    https://greasyfork.org/users/69580
-// @version      1.0.1
-// @lastUpdate   2026-12-06T21:38:12+01:00
+// @version      1.0.2
+// @lastUpdate   2026-12-06T21:48:17+01:00
 // @description  Full posts, real URLs, lighter timeline — no requests, no data collection.
 // @description  1. Long posts: clicks "Show more"; X renders the full text, no request, translations preserved.
 // @description  2. Real URLs: t.co links resolved via the anchor title or React data, no request.
@@ -14,6 +14,7 @@
 // @match        https://x.com/*
 // @icon         data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M12 16h11l9 13 9-13h11L40 35l13 13H42l-9-12-9 12H12l13-13z' fill='%23fff'/%3E%3C/svg%3E
 // @license      MIT
+// @supportURL   https://github.com/kasscrout/x-twitter-full-posts/issues
 // @grant        GM_registerMenuCommand
 // @run-at       document-start
 // ==/UserScript==

@@ -15,3 +15,5 @@ This script takes all three back — no network requests, no private API, no que
 **Nothing leaves your browser.** No account, no analytics, no external code.
 
 Tested on Violentmonkey 2.50 (Brave, Chrome, Edge). X changes its DOM often: expect an update now and then. MIT; parts adapted from Oppai1442 and Hzbrrbmin, both MIT.
+
+**Source code and issues:** [github.com/kasscrout/x-twitter-full-posts](https://github.com/kasscrout/x-twitter-full-posts)
