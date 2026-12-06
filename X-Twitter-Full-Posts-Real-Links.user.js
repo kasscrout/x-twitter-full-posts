@@ -2,9 +2,9 @@
 // @name         X/Twitter - Full Posts and Real Links
 // @name:en      X/Twitter - Full Posts and Real Links
 // @namespace    https://greasyfork.org/users/69580
-// @version      1.0.0
-// @lastUpdate   2026-12-06T20:24:56+01:00
-// @description  X/Twitter: full posts, real URLs, lighter timeline.
+// @version      1.0.1
+// @lastUpdate   2026-12-06T21:38:12+01:00
+// @description  Full posts, real URLs, lighter timeline — no requests, no data collection.
 // @description  1. Long posts: clicks "Show more"; X renders the full text, no request, translations preserved.
 // @description  2. Real URLs: t.co links resolved via the anchor title or React data, no request.
 // @description  3. Lighter timeline: reduced CSS, ads hidden, metric blocking (never GraphQL), fewer media loads.
