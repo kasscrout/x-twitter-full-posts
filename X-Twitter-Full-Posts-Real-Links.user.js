@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         X/Twitter - Full Posts and Real Links
 // @name:en      X/Twitter - Full Posts and Real Links
-// @namespace    https://greasyfork.org/users/69580
-// @version      1.0.2
-// @lastUpdate   2026-12-06T21:48:17+01:00
+// @namespace    https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links
+// @version      1.0.3
+// @lastUpdate   2026-12-06T23:37:46+01:00
 // @description  Full posts, real URLs, lighter timeline — no requests, no data collection.
 // @description  1. Long posts: clicks "Show more"; X renders the full text, no request, translations preserved.
 // @description  2. Real URLs: t.co links resolved via the anchor title or React data, no request.
@@ -14,10 +14,13 @@
 // @match        https://x.com/*
 // @icon         data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23000'/%3E%3Cpath d='M12 16h11l9 13 9-13h11L40 35l13 13H42l-9-12-9 12H12l13-13z' fill='%23fff'/%3E%3C/svg%3E
 // @license      MIT
-// @supportURL   https://github.com/kasscrout/x-twitter-full-posts/issues
+// @supportURL   https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links/feedback
 // @grant        GM_registerMenuCommand
 // @run-at       document-start
 // ==/UserScript==
+
+// Source code, issues and releases:
+// https://github.com/kasscrout/x-twitter-full-posts
 
 // ---------------------------------------------------------------------------
 // Third-party notices
@@ -115,7 +118,11 @@
                     'video { transform: none !important; background-color: black !important; }',
                     // Hide promoted tweets in timelines, but never on a status page:
                     // a direct /status/ URL must stay readable.
-                    '.xnopt-no-ads [data-testid="cellInnerDiv"]:has([data-testid="placementTracking"]) { display: none !important; }'
+                    // The marker must be the ad's impression pixels, not
+                    // data-testid="placementTracking": playing a video inline makes X
+                    // wrap the player in its own placementTracking node, and hiding on
+                    // that selector made the video disappear on click (2026-12-06).
+                    '.xnopt-no-ads [data-testid="cellInnerDiv"]:has([data-testid="top-impression-pixel"]) { display: none !important; }'
                 ].join('\n');
                 (document.head || document.documentElement).appendChild(st);
                 // X is a SPA: keep the ad-hiding class in sync with the route.
@@ -516,6 +523,28 @@
                     }
                 };
 
+                // X builds a link label as several <span>s plus a hard-truncated
+                // display URL (~30 chars) ending with "…". A link that is not a
+                // t.co — the link to a quoted post, an internal path — is not in SEL
+                // and has no pair to harvest, so its label stayed cut. Only the
+                // label is widened: the href is X's own routing and is left alone,
+                // so mentions, hashtags and SPA navigation keep working.
+                const TEXT_LINKS = '[data-testid="tweetText"] a[href], div[dir="auto"][lang] a[href]';
+                const widen = function (root) {
+                    const list = (root || document).querySelectorAll(TEXT_LINKS);
+                    for (let i = 0; i < list.length; i++) {
+                        const a = list[i];
+                        if (a.__xnoptUrl) continue;   // t.co anchor: fix() already widened the label
+                        const href = a.getAttribute('href') || '';
+                        if (/^https?:\/\/t\.co\//i.test(href)) continue;
+                        // A URL label always starts with its scheme; @mentions and
+                        // #hashtags never do, so they cannot be caught here.
+                        const shown = (a.innerText || '').replace(/\s+/g, '');
+                        if (!/^https?:\/\//i.test(shown) || shown.indexOf('\u2026') < 0) continue;
+                        showFull(a, /^https?:/i.test(href) ? href : location.origin + href);
+                    }
+                };
+
                 // X's SSR title and Open Graph tags keep the t.co URL even after the
                 // visible anchor is fixed. Replace every known t.co there too.
                 const fixMeta = function () {
@@ -577,6 +606,7 @@
                         const t = resolve(a);
                         if (t) fix(a, t);
                     }
+                    widen(root);
                     fixMeta();
                 };
                 const schedule = (function () {
