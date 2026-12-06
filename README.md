@@ -1,6 +1,6 @@
 # X/Twitter - Full Posts and Real Links
 
-A userscript for x.com. It expands long posts with X's own "Show more", replaces t.co links with their real destination, and trims the timeline. No network requests of its own, no private API, no data collection.
+A **userscript** for x.com. It expands long posts with X's own "Show more", replaces t.co links with their real destination, and trims the timeline. No network requests of its own, no private API, no data collection.
 
 ## What it does
 
@@ -12,11 +12,11 @@ A userscript for x.com. It expands long posts with X's own "Show more", replaces
 ## Install
 
 - Greasy Fork: link once published.
-- Manual: install Violentmonkey or Tampermonkey, then open `X-Twitter-Full-Posts-Real-Links.user.js`.
+- Manual: install [Violentmonkey](https://violentmonkey.github.io/) or Tampermonkey, then open `X-Twitter-Full-Posts-Real-Links.user.js`.
 
 ## Compatibility
 
-Tested with Violentmonkey 2.50 on Chromium browsers (Brave, Chrome, Edge). X ships A/B variants and changes its DOM regularly: expect occasional updates.
+Tested with [Violentmonkey](https://violentmonkey.github.io/) 2.50 on Chromium browsers (Brave, Chrome, Edge). X ships A/B variants and changes its DOM regularly: expect occasional updates.
 
 ## Repository layout
 
