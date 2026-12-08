@@ -2,13 +2,14 @@
 // @name         X/Twitter - Full Posts and Real Links
 // @name:en      X/Twitter - Full Posts and Real Links
 // @namespace    https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links
-// @version      1.0.4
-// @lastUpdate   2026-12-08T14:42:27+01:00
-// @description  Full posts, real URLs, lighter timeline. No requests, no data collection.
-// @description  1. Posts and replies: X's own "Show more" and "Show replies" controls, no request, translations preserved.
-// @description  2. Real URLs: t.co links resolved via the anchor title or React data, no request.
-// @description  3. Lighter timeline: reduced CSS, ads hidden, metric blocking (never GraphQL), fewer media loads.
-// @description  4. Settings: one ViolentMonkey menu entry per feature, plus debug.
+// @version      1.0.5
+// @lastUpdate   2026-12-08T16:10:32+01:00
+// @description  X cuts posts, hides replies and wraps links. Five menu switches, no requests, no data collection.
+// @description  1. Auto Expand tweets: X renders full text on scroll, translations preserved.
+// @description  2. Auto Show replies: hidden replies open in the conversation.
+// @description  3. Display full Links: real destinations and labels in posts, cards, bios.
+// @description  4. Block Metrics: client_event and ad events stopped. GraphQL untouched.
+// @description  5. Hide AD tweets: promoted posts hidden in feeds, never on a post page.
 // @description  Credits: "X.com Heavy JS Optimizer+" 1.3.9 (Oppai1442), "X/Twitter Clean-up & Wide Layout Display" 14.8 (Hzbrrbmin). MIT.
 // @author       kasscrout
 // @match        https://x.com/*
@@ -88,10 +89,10 @@
             }
 
         //==================================================================
-        // OPTIMISATIONS - reduced CSS, metric blocking, media handling.
+        // OPTIMISATIONS - promoted-post hiding and metric blocking.
         // Adapted from "X.com Heavy JS Optimizer+" 1.3.9 by Oppai1442 (MIT),
         // rewritten for the current X markup.
-        // Kept: reduced CSS, metric blocking, video and image handling.
+        // Kept: promoted-post hiding and metric blocking.
         // Deliberately excluded (friction measured on 2026-11-30):
         //   - fixed-height DOM clipping (holes in the timeline and in reply threads)
         //   - global setTimeout/setInterval clamp and requestAnimationFrame cap
@@ -102,7 +103,6 @@
         const OPT = {
             css:     on('__xnopt_css'),
             metrics: on('__xnopt_metrics'),
-            media:   on('__xnopt_media'),
         };
 
         if (OPT.css) {
@@ -110,7 +110,7 @@
                 const st = document.createElement('style');
                 st.id = '__xnopt_css';
                 st.textContent = [
-                    'html, body { scroll-behavior: auto !important; }',
+
                     // No global backdrop-filter neutralisation: a `*` selector forces a style
                     // recalculation over the whole DOM on every X mutation and can leave
                     // unpainted bands (artifact reported in 2026-12). The few blurred X
@@ -199,82 +199,6 @@
             } catch (e) { error(e); }
         }
 
-        if (OPT.media) {
-            let activeVideo = null;
-            let io = null;
-
-            const tuneVideo = function (v) {
-                if (!v || v.__xnopt_video) return;
-                v.__xnopt_video = true;
-                try { v.preload = 'metadata'; } catch (e) {}
-                v.addEventListener('play', function () {
-                    if (activeVideo && activeVideo !== v) { try { activeVideo.pause(); } catch (e) {} }
-                    activeVideo = v;
-                }, { passive: true });
-                if (io) { try { io.observe(v); } catch (e) {} }
-            };
-
-            const tuneImg = function (img) {
-                if (!img || img.__xnopt_img) return;
-                img.__xnopt_img = true;
-                try { if (!img.complete) { img.loading = 'lazy'; img.decoding = 'async'; } } catch (e) {}
-            };
-
-            const scanMedia = function (root) {
-                if (!root || typeof root.querySelectorAll !== 'function') return;
-                root.querySelectorAll('video').forEach(tuneVideo);
-                root.querySelectorAll('img').forEach(tuneImg);
-            };
-
-            try {
-                io = new IntersectionObserver(function (entries) {
-                    for (const e of entries) {
-                        if (!e.isIntersecting && e.target.tagName === 'VIDEO') { try { e.target.pause(); } catch (err) {} }
-                    }
-                }, { threshold: 0.01 });
-                scanMedia(document);
-            } catch (e) { error(e); }
-
-            try {
-                let buf = [], scheduled = false;
-                const mo = new MutationObserver(function (muts) {
-                    buf.push.apply(buf, muts);
-                    if (scheduled) return;
-                    scheduled = true;
-                    requestAnimationFrame(function () {
-                        scheduled = false;
-                        const batch = buf.splice(0);
-                        for (const m of batch) {
-                            for (const n of m.addedNodes) {
-                                if (n && n.nodeType === 1) {
-                                    if (n.tagName === 'VIDEO') tuneVideo(n);
-                                    else if (n.tagName === 'IMG') tuneImg(n);
-                                    else scanMedia(n);
-                                }
-                            }
-                            for (const n of m.removedNodes) {
-                                if (!n || n.nodeType !== 1) continue;
-                                if (n.tagName === 'VIDEO') {
-                                    try { if (io) io.unobserve(n); } catch (e) {}
-                                    if (activeVideo === n) activeVideo = null;
-                                } else if (n.querySelectorAll) {
-                                    n.querySelectorAll('video').forEach(function (v) {
-                                        try { if (io) io.unobserve(v); } catch (e) {}
-                                        if (activeVideo === v) activeVideo = null;
-                                    });
-                                }
-                            }
-                        }
-                    });
-                });
-                mo.observe(document.documentElement, { childList: true, subtree: true });
-            } catch (e) { error(e); }
-
-            document.addEventListener('visibilitychange', function () {
-                if (document.hidden) document.querySelectorAll('video').forEach(function (v) { try { v.pause(); } catch (e) {} });
-            }, { passive: true });
-        }
-
         //==================================================================
         // LONG TWEET EXPANSION
         // The server-rendered page is no longer usable: X answers fetches with a
@@ -293,11 +217,18 @@
                 const MORELINK = 'article [data-testid="tweet-text-show-more-link"]';
                 const LABELS = ['Show more'];
                 const clicked = new WeakSet();
-                const MAX = 30;      // click cap per SPA page
+                const MAX = 500;     // safety net only; a long timeline can exceed 30 posts
                 const GAP = 700;     // ms between two clicks
                 let count = 0;
                 let timer = null;
-                let path = location.pathname;
+                let idle = 0;
+                // X switches timelines inside /home without changing the path.
+                // A tab change is a new page for the click budget.
+                const scope = function () {
+                    const tab = document.querySelector('[role="tab"][aria-selected="true"]');
+                    return location.pathname + '|' + (tab ? (tab.innerText || '').trim() : '');
+                };
+                let path = scope();
 
                 const expand = function () {
                     if (count >= MAX) return false;
@@ -329,10 +260,10 @@
                     return false;
                 };
 
-                let idle = 0;
                 const schedule = function (delay) {
-                    // X is a SPA: a new path means a new page, so the cap starts over.
-                    if (location.pathname !== path) { path = location.pathname; count = 0; idle = 0; }
+                    // A new timeline (path or selected tab) starts a new budget.
+                    const now = scope();
+                    if (now !== path) { path = now; count = 0; idle = 0; }
                     if (timer || count >= MAX) return;
                     timer = setTimeout(function () {
                         timer = null;
@@ -769,13 +700,13 @@ try {
             try { localStorage.setItem(k, on(k) ? '0' : '1'); } catch (e) { return; }
             location.reload();
         };
-        GM_registerMenuCommand('Reduced CSS: ' + (on('__xnopt_css') ? 'ON' : 'OFF'), function () { toggle('__xnopt_css'); });
-        GM_registerMenuCommand('Metric blocking: ' + (on('__xnopt_metrics') ? 'ON' : 'OFF'), function () { toggle('__xnopt_metrics'); });
-        GM_registerMenuCommand('Videos/images: ' + (on('__xnopt_media') ? 'ON' : 'OFF'), function () { toggle('__xnopt_media'); });
-        GM_registerMenuCommand('Long tweet expansion: ' + (on('__xnopt_unfold') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unfold'); });
-        GM_registerMenuCommand('Reply expansion: ' + (on('__xnopt_replies') ? 'ON' : 'OFF'), function () { toggle('__xnopt_replies'); });
-        GM_registerMenuCommand('Real URLs (no t.co): ' + (on('__xnopt_unshorten') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unshorten'); });
-        GM_registerMenuCommand('Debug log: ' + (debugOn() ? 'ON' : 'OFF'), function () {
+        GM_registerMenuCommand('Auto Expand tweets: ' + (on('__xnopt_unfold') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unfold'); });
+        GM_registerMenuCommand('Auto Show replies: ' + (on('__xnopt_replies') ? 'ON' : 'OFF'), function () { toggle('__xnopt_replies'); });
+        GM_registerMenuCommand('Display full Links: ' + (on('__xnopt_unshorten') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unshorten'); });
+        GM_registerMenuCommand('Block Metrics: ' + (on('__xnopt_metrics') ? 'ON' : 'OFF'), function () { toggle('__xnopt_metrics'); });
+        GM_registerMenuCommand('Hide AD tweets: ' + (on('__xnopt_css') ? 'ON' : 'OFF'), function () { toggle('__xnopt_css'); });
+
+        GM_registerMenuCommand('Activate Debug logs: ' + (debugOn() ? 'ON' : 'OFF'), function () {
             try { localStorage.setItem('__xnopt_debug', debugOn() ? '0' : '1'); } catch (e) { return; }
             location.reload();
         });

@@ -1,6 +1,6 @@
 # X/Twitter - Full Posts and Real Links
 
-A **userscript** for x.com. It expands long posts with X's own "Show more", replaces t.co links with their real destination, and trims the timeline. No network requests of its own, no private API, no data collection.
+X cuts posts mid-sentence, buries replies, wraps links in t.co, slips ads into the feed and reports your scrolling to its metrics endpoints. Five feature switches take each one back. Everything runs inside the page you already have open.
 
 ## Demo
 
@@ -10,11 +10,13 @@ A **userscript** for x.com. It expands long posts with X's own "Show more", repl
 
 ## What it does
 
-- **Long posts, expanded in place**: clicks X's "Show more"; X renders the full text itself, so translations stay translations. No request, nothing rewritten.
-- **Hidden replies, expanded too**: clicks X's "Show replies" buttons in a conversation. Same control, no request, nothing rewritten.
-- **Real URLs instead of t.co**: the destination is read from the link's `title` or from the page's React data, then written back into the link. Covers post text, link cards, profile bios and the tab title.
-- **Lighter timeline**: reduced CSS, promoted posts hidden, X's metric endpoints blocked (GraphQL never touched), one video playing at a time, images loaded on demand.
-- **Per-feature menu**: every module can be switched off from the userscript menu.
+- **Auto Expand tweets**: X renders the full text as you scroll. A translated post stays translated.
+- **Auto Show replies**: hidden replies open in the conversation. No page rewrite, no jump.
+- **Display full Links**: t.co becomes the real URL in post text, link cards and profile bios. Truncated labels get completed too.
+- **Block Metrics**: client_event, scribe, ad_event, impression and engagement calls stop. GraphQL is never touched.
+- **Hide AD tweets**: promoted posts disappear from timelines, never from a post page.
+
+Each feature has its own Violentmonkey menu entry. `Activate Debug logs` is there when you want the play-by-play. No request from the script, no private API, no data collection.
 
 ## Install
 

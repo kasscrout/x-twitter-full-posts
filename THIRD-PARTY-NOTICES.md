@@ -6,7 +6,7 @@ This project contains code adapted from the following MIT-licensed userscripts. 
 
 - Author: Oppai1442
 - Source: https://greasyfork.org/scripts/553367
-- Adapted in this project: reduced CSS rules, metric-endpoint blocking, media handling (the `OPT` module).
+- Adapted in this project: promoted-post hiding and metric-endpoint blocking (the `OPT` module).
 - License: MIT
 
 ## "X/Twitter Clean-up & Wide Layout Display" 14.8

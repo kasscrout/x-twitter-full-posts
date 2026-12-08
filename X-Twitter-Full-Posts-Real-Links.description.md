@@ -6,22 +6,26 @@
 
 ## Short summary (listing field)
 
-Full posts, real URLs, lighter timeline. No requests, no data collection.
+X cuts posts, hides replies and wraps links. Five menu switches, no requests, no data collection.
 
 ## Full description (Greasy Fork page)
 
-**X hides the link. X cuts the post. X drags the page.**
+**X cuts the post. X buries the reply. X hides the link behind t.co.**
 
-This script takes all three back. No network requests, no private API, no query IDs.
+Five switches give you the page back, as it renders in front of you. No fetch from the script. No private API, no query ID, no account, no external code.
 
-**Full posts and replies, on arrival.** It clicks X's own "Show more" and "Show replies" controls and lets X render the content. Nothing is rewritten, so a translated post stays translated.
+- **Auto Expand tweets**: X renders the full text itself while you scroll. A translated post stays translated.
+- **Auto Show replies**: Lower-ranked replies open in the conversation. No rewriting, no jump.
+- **Display full Links**: Real destinations replace t.co in posts, cards and profile bios. Truncated labels get completed too. Click, copy or hover: the address you see is the address you get.
+- **Block Metrics**: client_event, scribe, ad_event, impression and engagement calls never fire. GraphQL is never touched.
+- **Hide AD tweets**: Promoted posts leave the feed. A post page stays intact.
 
-**Real links everywhere.** The destination comes from the page itself and is written back into the link: post text, link cards, bios, tab title. Click, copy, or hover, and you get the real URL. t.co is never contacted.
+Every switch lives in the Violentmonkey menu. `Activate Debug logs` shows what happened.
 
-**Less weight.** Reduced CSS, promoted posts hidden, X's metric calls blocked (GraphQL untouched), one video at a time, images on demand.
+![Before: a cut post and an opaque t.co. After: the full post and its real destination.](https://raw.githubusercontent.com/kasscrout/x-twitter-full-posts/main/docs/script-demo.jpg)
 
-**Every feature toggles from the script menu.**
+Tested on Violentmonkey 2.50 (Brave, Chrome, Edge).  
+X changes its DOM often: expect an update now and then.  
+MIT. Parts adapted from Oppai1442 and Hzbrrbmin, both MIT.
 
-**Nothing leaves your browser.** No account, no analytics, no external code.
-
-Tested on Violentmonkey 2.50 (Brave, Chrome, Edge). X changes its DOM often: expect an update now and then. MIT; parts adapted from Oppai1442 and Hzbrrbmin, both MIT.
+**Source code and issues:** [github.com/kasscrout/x-twitter-full-posts](https://github.com/kasscrout/x-twitter-full-posts)
