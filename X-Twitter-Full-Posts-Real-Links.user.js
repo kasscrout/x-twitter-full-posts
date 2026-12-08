@@ -2,10 +2,10 @@
 // @name         X/Twitter - Full Posts and Real Links
 // @name:en      X/Twitter - Full Posts and Real Links
 // @namespace    https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links
-// @version      1.0.3
-// @lastUpdate   2026-12-06T23:37:46+01:00
-// @description  Full posts, real URLs, lighter timeline — no requests, no data collection.
-// @description  1. Long posts: clicks "Show more"; X renders the full text, no request, translations preserved.
+// @version      1.0.4
+// @lastUpdate   2026-12-08T14:42:27+01:00
+// @description  Full posts, real URLs, lighter timeline. No requests, no data collection.
+// @description  1. Posts and replies: X's own "Show more" and "Show replies" controls, no request, translations preserved.
 // @description  2. Real URLs: t.co links resolved via the anchor title or React data, no request.
 // @description  3. Lighter timeline: reduced CSS, ads hidden, metric blocking (never GraphQL), fewer media loads.
 // @description  4. Settings: one ViolentMonkey menu entry per feature, plus debug.
@@ -351,6 +351,66 @@
         } catch (e) { error(e); }
 
         //==================================================================
+        // REPLY EXPANSION
+        // In a conversation X hides lower-ranked replies behind "Show replies"
+        // buttons. Clicking one makes X render the replies itself, with no
+        // request and no DOM rewriting by this script.
+        // Only real <button> elements are clicked: the same wording in the
+        // timeline is a link to the conversation and must be left alone.
+        //==================================================================
+        try {
+            const REPLIES = on('__xnopt_replies');
+            if (REPLIES) {
+                const LABEL = /^(?:show\s+(?:all\s+|more\s+|probable\s+)?(?:replies|reply)|voir\s+(?:les?\s+|plus\s+de\s+)?r[ée]ponses(?:\s+probables?)?|afficher\s+(?:plus\s+de\s+|les\s+)?r[ée]ponses)$/i;
+                const clicked = new WeakSet();
+                const MAX = 40;      // click cap per SPA page
+                const GAP = 700;     // ms between two clicks
+                let count = 0;
+                let timer = null;
+                let idle = 0;
+                let path = location.pathname;
+
+                const expand = function () {
+                    if (count >= MAX) return false;
+                    const btns = document.querySelectorAll('button');
+                    for (let i = 0; i < btns.length; i++) {
+                        const btn = btns[i];
+                        if (clicked.has(btn)) continue;
+                        const label = (btn.innerText || btn.textContent || '').trim();
+                        if (!LABEL.test(label)) continue;
+                        // The feed uses an <a> with the same wording to open the
+                        // conversation; clicking it would navigate away.
+                        if (btn.closest('a') || btn.closest('aside')) continue;
+                        clicked.add(btn);
+                        try { btn.click(); } catch (e) { error(e); }
+                        count++;
+                        if (DEBUG) console.log('[xnopt] replies: click ' + count + '/' + MAX + ' (' + label + ')');
+                        return true;   // one click per pass, the next one is scheduled
+                    }
+                    return false;
+                };
+
+                const schedule = function (delay) {
+                    // X is a SPA: a new path means a new page, so the cap starts over.
+                    if (location.pathname !== path) { path = location.pathname; count = 0; idle = 0; }
+                    if (timer || count >= MAX) return;
+                    timer = setTimeout(function () {
+                        timer = null;
+                        if (expand()) { idle = 0; schedule(GAP); }
+                        else if (++idle < 3) schedule(GAP);
+                    }, delay || GAP);
+                };
+
+                schedule(1100);
+                document.addEventListener('DOMContentLoaded', function () { schedule(1100); });
+                window.addEventListener('load', function () { schedule(1100); });
+                try {
+                    new MutationObserver(function () { schedule(GAP); }).observe(document.documentElement, { childList: true, subtree: true });
+                } catch (e) { error(e); }
+            }
+        } catch (e) { error(e); }
+
+        //==================================================================
         // REAL URLS WITHOUT t.co REDIRECTION
         // The GraphQL hook that rewrote entities.urls[].url is gone since
         // 2026-12: timeline links point back to https://t.co/xxx.
@@ -497,15 +557,22 @@
                 // already corrected and any React re-render is caught by the next scan.
                 const showFull = function (a, url) {
                     // tweetText is the usual host; div[dir="auto"][lang] is the fallback
-                    // when X renames the test id (seen in 2026-12).
-                    const host = a.closest ? a.closest('[data-testid="tweetText"], div[dir="auto"][lang]') : null;
+                    // when X renames the test id (seen in 2026-12). Profile bio links
+                    // live in UserProfileHeader_Items and display the domain without
+                    // its scheme ("t.me/…" instead of "https://t.me/…").
+                    const host = a.closest ? a.closest('[data-testid="tweetText"], div[dir="auto"][lang], [data-testid="UserProfileHeader_Items"]') : null;
                     if (!host) return;
+                    const profile = host.getAttribute && host.getAttribute('data-testid') === 'UserProfileHeader_Items';
                     const label = url.replace(/^https?:\/\/(?:www\.)?/i, '');
                     if (!label) return;
                     const shown = (a.innerText || '').replace(/\s+/g, '');
                     if (shown === label) return;
-                    // Only widen a label that was actually shortened.
-                    if (shown.indexOf('\u2026') < 0 && shown.length >= label.length) return;
+                    // Only widen a label that was actually shortened. Profile labels
+                    // omit the scheme, so check that the visible text prefixes the URL.
+                    if (profile) {
+                        const bare = shown.replace(/\u2026/g, '');
+                        if (!bare || shown.indexOf('\u2026') < 0 || label.toLowerCase().indexOf(bare.toLowerCase()) !== 0) return;
+                    } else if (shown.indexOf('\u2026') < 0 && shown.length >= label.length) return;
                     a.style.setProperty('word-break', 'break-all');
                     const curTitle = a.getAttribute('title') || '';
                     if (!curTitle || /^https?:\/\/t\.co\//i.test(curTitle)) a.setAttribute('title', url);
@@ -520,28 +587,43 @@
                             if (a.children[i].tagName !== 'SPAN') { textOnly = false; break; }
                         }
                         if (textOnly) a.textContent = label;
+                        else if (profile) {
+                            // Profile links keep a leading SVG icon: rewrite only the
+                            // text span(s), never the icon.
+                            const spans = a.querySelectorAll('span');
+                            if (spans.length) {
+                                spans[0].textContent = label;
+                                for (let i = 1; i < spans.length; i++) spans[i].remove();
+                            }
+                        }
                     }
                 };
 
                 // X builds a link label as several <span>s plus a hard-truncated
                 // display URL (~30 chars) ending with "…". A link that is not a
-                // t.co — the link to a quoted post, an internal path — is not in SEL
+                // t.co (the link to a quoted post or an internal path) is not in SEL
                 // and has no pair to harvest, so its label stayed cut. Only the
                 // label is widened: the href is X's own routing and is left alone,
                 // so mentions, hashtags and SPA navigation keep working.
-                const TEXT_LINKS = '[data-testid="tweetText"] a[href], div[dir="auto"][lang] a[href]';
+                const TEXT_LINKS = '[data-testid="tweetText"] a[href], div[dir="auto"][lang] a[href], [data-testid="UserProfileHeader_Items"] a[href]';
                 const widen = function (root) {
                     const list = (root || document).querySelectorAll(TEXT_LINKS);
                     for (let i = 0; i < list.length; i++) {
                         const a = list[i];
-                        if (a.__xnoptUrl) continue;   // t.co anchor: fix() already widened the label
+                        const profile = a.closest('[data-testid="UserProfileHeader_Items"]');
+                        if (a.__xnoptUrl) { showFull(a, a.__xnoptUrl); continue; }
                         const href = a.getAttribute('href') || '';
                         if (/^https?:\/\/t\.co\//i.test(href)) continue;
                         // A URL label always starts with its scheme; @mentions and
-                        // #hashtags never do, so they cannot be caught here.
+                        // #hashtags never do, so they cannot be caught here. Profile
+                        // labels omit the scheme ("t.me/…"): showFull checks that the
+                        // truncated text is a prefix of the resolved URL.
                         const shown = (a.innerText || '').replace(/\s+/g, '');
-                        if (!/^https?:\/\//i.test(shown) || shown.indexOf('\u2026') < 0) continue;
-                        showFull(a, /^https?:/i.test(href) ? href : location.origin + href);
+                        if (!/^https?:\/\//i.test(shown) || shown.indexOf('\u2026') < 0) {
+                            if (!profile || shown.indexOf('\u2026') < 0) continue;
+                        }
+                        const target = dest(a) || (/^https?:/i.test(href) ? href : location.origin + href);
+                        showFull(a, target);
                     }
                 };
 
@@ -691,6 +773,7 @@ try {
         GM_registerMenuCommand('Metric blocking: ' + (on('__xnopt_metrics') ? 'ON' : 'OFF'), function () { toggle('__xnopt_metrics'); });
         GM_registerMenuCommand('Videos/images: ' + (on('__xnopt_media') ? 'ON' : 'OFF'), function () { toggle('__xnopt_media'); });
         GM_registerMenuCommand('Long tweet expansion: ' + (on('__xnopt_unfold') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unfold'); });
+        GM_registerMenuCommand('Reply expansion: ' + (on('__xnopt_replies') ? 'ON' : 'OFF'), function () { toggle('__xnopt_replies'); });
         GM_registerMenuCommand('Real URLs (no t.co): ' + (on('__xnopt_unshorten') ? 'ON' : 'OFF'), function () { toggle('__xnopt_unshorten'); });
         GM_registerMenuCommand('Debug log: ' + (debugOn() ? 'ON' : 'OFF'), function () {
             try { localStorage.setItem('__xnopt_debug', debugOn() ? '0' : '1'); } catch (e) { return; }

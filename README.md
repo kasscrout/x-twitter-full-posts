@@ -10,14 +10,15 @@ A **userscript** for x.com. It expands long posts with X's own "Show more", repl
 
 ## What it does
 
-- **Long posts, expanded in place** — clicks X's "Show more"; X renders the full text itself, so translations stay translations. No request, nothing rewritten.
-- **Real URLs instead of t.co** — the destination is read from the link's `title` or from the page's React data, then written back into the link. Covers post text, link cards, profile bios and the tab title.
-- **Lighter timeline** — reduced CSS, promoted posts hidden, X's metric endpoints blocked (GraphQL never touched), one video playing at a time, images loaded on demand.
-- **Per-feature menu** — every module can be switched off from the userscript menu.
+- **Long posts, expanded in place**: clicks X's "Show more"; X renders the full text itself, so translations stay translations. No request, nothing rewritten.
+- **Hidden replies, expanded too**: clicks X's "Show replies" buttons in a conversation. Same control, no request, nothing rewritten.
+- **Real URLs instead of t.co**: the destination is read from the link's `title` or from the page's React data, then written back into the link. Covers post text, link cards, profile bios and the tab title.
+- **Lighter timeline**: reduced CSS, promoted posts hidden, X's metric endpoints blocked (GraphQL never touched), one video playing at a time, images loaded on demand.
+- **Per-feature menu**: every module can be switched off from the userscript menu.
 
 ## Install
 
-- Greasy Fork: link once published.
+- Greasy Fork: [install from Greasy Fork](https://greasyfork.org/scripts/609453-x-twitter-full-posts-and-real-links).
 - Manual: install [Violentmonkey](https://violentmonkey.github.io/) or [Tampermonkey](https://www.tampermonkey.net/), then open `X-Twitter-Full-Posts-Real-Links.user.js`.
 
 ## Compatibility
@@ -38,7 +39,7 @@ Tested with [Violentmonkey](https://violentmonkey.github.io/) 2.50 on Chromium b
 
 1. Bump `@version` and `@lastUpdate` in the script.
 2. Commit, tag `vX.Y.Z`, publish a GitHub release.
-3. If Greasy Fork sync is enabled, GF reads the raw file on the release event and updates the published script.
+3. Greasy Fork reads the raw file on each push and updates the published script.
 
 Greasy Fork sync requires a public raw URL; a private repository cannot be read by GF.
 
